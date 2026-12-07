@@ -54,6 +54,8 @@ erDiagram
         string segmento
         array categorias
         date criadaEm
+        bool participaRecomendacoes "opcional"
+        array fornecedores "opcional"
     }
 
     usuarios {
@@ -92,6 +94,7 @@ O que aparece como `object` ou `array` não é outra coleção: fica dentro do p
 |---|---|
 | `mensagem` embutida em `lancamentos` | O texto original e a resposta da IA só importam junto com o lançamento que eles geraram, e são sempre lidos com ele. Guardar tudo junto também permite medir a taxa de acerto depois, sem uma coleção a mais. |
 | `categorias` embutidas em `empresas` | Cada empresa define as suas, são poucas e sempre lidas junto com a empresa, então não vale uma coleção à parte. |
+| `fornecedores` embutidos em `empresas` | São poucos por negócio e lidos junto com ele. As ligações entre empresas que usam o mesmo fornecedor ficam no grafo (seção 10). |
 | `canalMensagem` embutido em `usuarios` | É só o chat do usuário (tipo e id), pequeno e usado para descobrir a empresa a partir da mensagem recebida. |
 | `parcelas`, `recorrencia`, `comprovante` e `tags` embutidos em `lancamentos` | São campos opcionais que pertencem a um único lançamento. Quem não usa não carrega nada. |
 | `lancamentos` como coleção separada | É o registro oficial e existe mesmo sem mensagem, quando vem do site. Também é a coleção que o painel mais consulta e soma. |
@@ -156,20 +159,23 @@ Um exemplo de documento da coleção `lancamentos`, vindo do chat:
 Fala_FinBot/
 ├── README.md                 este arquivo
 ├── .gitignore                impede que o .env (com a senha) e a pasta .venv subam para o GitHub
-├── prints/                   prints das consultas (MongoDB) e dos testes com Redis (Reddis)
+├── prints/                   prints do MongoDB, do Redis (pasta Reddis) e do Neo4j
 └── backend/
-    ├── requirements.txt      dependências do Python (FastAPI, pymongo, uvicorn, redis, bcrypt)
+    ├── requirements.txt      dependências do Python (FastAPI, pymongo, uvicorn, redis, bcrypt, neo4j)
     ├── .env.example          modelo do arquivo .env (a connection string)
     └── app/
         ├── config.py         lê a connection string do arquivo .env
         ├── db.py             conexão com o MongoDB
         ├── schemas.py        as 3 coleções: regras de validação ($jsonSchema) e índices
-        ├── seed.py           documentos de exemplo (2 empresas fictícias)
+        ├── seed.py           documentos de exemplo (empresas fictícias)
         ├── setup_db.py       cria o banco, as coleções, os índices e insere os exemplos
         ├── redis_client.py   conexão com o Redis
         ├── bloom.py          Bloom Filter com os e-mails cadastrados
         ├── auth.py           confere a senha (bcrypt) e guarda a sessão no Redis
         ├── estatisticas.py   usuários únicos por dia (HyperLogLog)
+        ├── neo4j_client.py   conexão com o Neo4j
+        ├── grafo.py          monta o grafo de fornecedores a partir do MongoDB
+        ├── carregar_grafo.py comando que carrega o grafo
         ├── queries.py        as 2 agregações (Funcionalidade1 e Funcionalidade2)
         └── main.py           a API (FastAPI): agregações, login e estatísticas
 ```
@@ -333,6 +339,48 @@ Para testar, faça login com `maria@paoquente.example` duas vezes e consulte a r
 
 ![Usuários únicos do dia com HyperLogLog](prints/Reddis/estatisticas-hyperloglog.png)
 
-## 10. Próximas etapas
+## 10. Grafo de fornecedores no Neo4j
+
+O grafo liga os negócios aos fornecedores que eles usam. Ele prepara uma indicação de fornecedores: quais são usados por negócios parecidos com o seu.
+
+```mermaid
+flowchart LR
+    U[":Usuario"] -- ACESSA --> E[":Empresa"]
+    E -- COMPRA_DE --> F[":Fornecedor"]
+    F -- FORNECE --> C[":Categoria"]
+```
+
+São 4 tipos de vértice e 3 tipos de relacionamento. Duas empresas que compram do mesmo fornecedor apontam para o mesmo vértice, e é essa ligação que permite sair de uma empresa, passar por um fornecedor em comum, chegar a outras empresas e descobrir de quem mais elas compram.
+
+O MongoDB continua sendo a fonte da verdade, e o Neo4j guarda só as ligações. Não vão para o grafo e-mails, senhas nem valores.
+
+**Privacidade.** Só entram no grafo as empresas que aceitaram participar (`participaRecomendacoes`). A troca é recíproca: só recebe indicação quem também contribui com a própria lista de fornecedores. A indicação deve mostrar apenas o fornecedor e quantos negócios o usam, nunca quais, e só quando forem pelo menos 3, para ninguém ser identificado.
+
+### Como carregar
+
+Crie uma instância gratuita no [Neo4j Aura](https://neo4j.com/cloud/aura-free/), coloque no `.env` as variáveis `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` e `NEO4J_DATABASE` (vêm no arquivo que o Aura gera) e rode, na pasta `backend`:
+
+```bash
+python -m app.setup_db --reset    # grava no MongoDB os dados de exemplo com os fornecedores
+python -m app.carregar_grafo      # apaga e recria o grafo a partir do MongoDB
+```
+
+Para ver o grafo inteiro, abra o **Query** do Aura e execute:
+
+```cypher
+MATCH (a)-[r]->(b) RETURN a, r, b
+```
+
+### O grafo com os dados de exemplo
+
+São 16 vértices e 19 relacionamentos. A Gás Central liga a Padaria Pão Quente a outras três padarias, e é por esse caminho que se chega a fornecedores que ela ainda não usa, como o Moinho Triângulo e a Pack Mais. A Boutique Estação fica em um grupo separado, porque não compartilha fornecedor com ninguém.
+
+![Grafo de fornecedores no Neo4j](prints/Neo4j/grafo.png)
+
+A mesma consulta em formato de tabela, com os 19 relacionamentos:
+
+![Relacionamentos do grafo em tabela](prints/Neo4j/table.png)
+
+## 11. Próximas etapas
 
 O Count-Min Sketch pode entrar na mesma camada de Redis para contar a frequência de uso. O cache das agregações também entra em `backend/app/queries.py`, com uma chave por consulta e empresa (por exemplo, `fin:f1:{empresaId}`), tempo de expiração e invalidação quando um lançamento novo for gravado.

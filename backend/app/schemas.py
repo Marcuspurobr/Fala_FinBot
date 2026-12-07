@@ -66,6 +66,12 @@ COLLECTIONS = [
                     ),
                 },
                 "criadaEm": date,
+                # Opcionais: usados no grafo de fornecedores (Neo4j)
+                "participaRecomendacoes": {"bsonType": "bool"},  # a empresa aceitou entrar no grafo
+                "fornecedores": {
+                    "bsonType": "array",
+                    "items": subdocument(["nome", "categoria"], {"nome": string, "categoria": string}),
+                },
             },
         ),
         "indexes": [IndexModel([("nome", ASCENDING)], name="nome_empresa")],

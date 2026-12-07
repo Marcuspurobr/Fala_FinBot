@@ -97,6 +97,25 @@ def _lancamento_do_chat(
     }
 
 
+def _fornecedores(*pares: tuple[str, str]) -> list[dict]:
+    return [{"nome": nome, "categoria": categoria} for nome, categoria in pares]
+
+
+def _empresa_do_ramo(nome: str, participa: bool, *fornecedores: tuple[str, str]) -> dict:
+    """Empresa de alimentação de exemplo, com as categorias tiradas dos próprios fornecedores."""
+    categorias = [{"nome": "Vendas", "tipo": "receita"}]
+    categorias += [{"nome": categoria, "tipo": "despesa"} for _, categoria in fornecedores]
+    return {
+        "_id": ObjectId(),
+        "nome": nome,
+        "segmento": "alimentacao",
+        "categorias": categorias,
+        "criadaEm": at("2026-08-05T10:00:00Z"),
+        "participaRecomendacoes": participa,
+        "fornecedores": _fornecedores(*fornecedores),
+    }
+
+
 def build_seed_data() -> dict[str, list[dict]]:
     # ---------- Empresas ----------
     padaria = ObjectId()
@@ -117,6 +136,8 @@ def build_seed_data() -> dict[str, list[dict]]:
                 {"nome": "Internet", "tipo": "despesa"},
             ],
             "criadaEm": at("2026-08-01T09:00:00Z"),
+            "participaRecomendacoes": True,
+            "fornecedores": _fornecedores(("Moinho São José", "Farinha"), ("Gás Central", "Gás")),
         },
         {
             "_id": modas,
@@ -130,7 +151,28 @@ def build_seed_data() -> dict[str, list[dict]]:
                 {"nome": "Equipamentos", "tipo": "despesa"},
             ],
             "criadaEm": at("2026-08-03T14:00:00Z"),
+            "participaRecomendacoes": True,
+            "fornecedores": _fornecedores(("Atacado Moda Triângulo", "Fornecedores")),
         },
+        # Outros negócios, sem lançamentos de exemplo: existem para o grafo de fornecedores ter
+        # com quem comparar, sem mudar o resultado das agregações
+        _empresa_do_ramo(
+            "Padaria da Esquina", True,
+            ("Gás Central", "Gás"), ("Moinho Triângulo", "Farinha"), ("Pack Mais", "Embalagens"),
+        ),
+        _empresa_do_ramo(
+            "Confeitaria Doce Lar", True,
+            ("Gás Central", "Gás"), ("Moinho Triângulo", "Farinha"), ("Pack Mais", "Embalagens"),
+        ),
+        _empresa_do_ramo(
+            "Panificadora Trigo Bom", True,
+            ("Gás Central", "Gás"), ("Moinho Triângulo", "Farinha"), ("Pack Mais", "Embalagens"),
+        ),
+        # Não aceitou participar: fica fora do grafo
+        _empresa_do_ramo(
+            "Lanchonete Central", False,
+            ("Gás Central", "Gás"), ("Distribuidora Sabor", "Embalagens"),
+        ),
     ]
 
     # ---------- Usuários ----------
