@@ -174,7 +174,7 @@ Fala_FinBot/
         ├── auth.py           confere a senha (bcrypt) e guarda a sessão no Redis
         ├── estatisticas.py   usuários únicos por dia (HyperLogLog)
         ├── neo4j_client.py   conexão com o Neo4j
-        ├── grafo.py          monta o grafo de fornecedores a partir do MongoDB
+        ├── grafo.py          grafo de fornecedores: carga a partir do MongoDB e recomendação
         ├── carregar_grafo.py comando que carrega o grafo
         ├── queries.py        as 2 agregações (Funcionalidade1 e Funcionalidade2)
         └── main.py           a API (FastAPI): agregações, login e estatísticas
@@ -381,6 +381,41 @@ A mesma consulta em formato de tabela, com os 19 relacionamentos:
 
 ![Relacionamentos do grafo em tabela](prints/Neo4j/table.png)
 
-## 11. Próximas etapas
+## 11. Recomendação de fornecedores
+
+A rota `GET /api/recomendacoes` usa o grafo para responder: **que fornecedores negócios parecidos com o meu usam, e eu não?** É uma recomendação por filtragem colaborativa, feita percorrendo o grafo:
+
+```
+minha empresa -> fornecedor em comum <- negócio parecido -> fornecedor que eu não uso
+```
+
+A consulta (em `backend/app/grafo.py`) parte da empresa, acha os negócios que compram de pelo menos um fornecedor igual, olha de quem mais eles compram, descarta o que a empresa já usa e conta quantos negócios parecidos usam cada um. Ela só indica um fornecedor usado por 3 ou mais, e devolve também de quem a empresa compra hoje naquela categoria.
+
+```cypher
+MATCH (minha:Empresa {id: $empresaId})-[:COMPRA_DE]->(:Fornecedor)<-[:COMPRA_DE]-(parecida:Empresa)
+WHERE parecida <> minha
+WITH DISTINCT minha, parecida
+MATCH (parecida)-[:COMPRA_DE]->(novo:Fornecedor)
+WHERE NOT (minha)-[:COMPRA_DE]->(novo)
+WITH minha, novo, count(DISTINCT parecida) AS negocios
+WHERE negocios >= $minimo
+MATCH (novo)-[:FORNECE]->(categoria:Categoria)
+OPTIONAL MATCH (minha)-[:COMPRA_DE]->(atual:Fornecedor)-[:FORNECE]->(categoria)
+RETURN novo.nome AS fornecedor, categoria.nome AS categoria, negocios AS negociosParecidos,
+       collect(DISTINCT atual.nome) AS voceHojeCompraDe
+ORDER BY negociosParecidos DESC, fornecedor
+```
+
+A rota exige login. A empresa vem da sessão guardada no Redis, então ninguém pede indicação em nome de outra, e a resposta nunca diz quais negócios usam o fornecedor. Empresa que não participa recebe erro 403.
+
+Para testar no `/docs`, faça login com `maria@paoquente.example`, use o botão **Authorize** com o token e execute a rota. A resposta indica o Moinho Triângulo (Farinha) e a Pack Mais (Embalagens), cada um usado por 3 negócios. Com `carlos@estacao.example` a lista vem vazia, porque nenhum outro negócio compartilha fornecedor com a Boutique.
+
+![Recomendação de fornecedores para a Padaria Pão Quente](prints/Neo4j/recomendacao.png)
+
+### Por que um grafo
+
+A pergunta é sobre o caminho entre as empresas: sair de uma, passar por um fornecedor, chegar a outras e delas a novos fornecedores. No grafo isso é um padrão de uma linha, seguindo ligações que já estão guardadas. No MongoDB daria para fazer com várias etapas de `$lookup` e `$unwind` sobre a coleção `empresas`, mas a consulta ficaria longa e cresceria a cada salto a mais. O Redis não é feito para percorrer relações.
+
+## 12. Próximas etapas
 
 O Count-Min Sketch pode entrar na mesma camada de Redis para contar a frequência de uso. O cache das agregações também entra em `backend/app/queries.py`, com uma chave por consulta e empresa (por exemplo, `fin:f1:{empresaId}`), tempo de expiração e invalidação quando um lançamento novo for gravado.

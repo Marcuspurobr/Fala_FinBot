@@ -43,6 +43,41 @@ MERGE (usuario)-[:ACESSA]->(empresa)
 """
 
 
+# Privacidade: um fornecedor só é indicado se pelo menos esse número de negócios parecidos o usa
+MINIMO_DE_NEGOCIOS = 3
+
+# Recomendação (filtragem colaborativa) percorrendo o grafo:
+#   minha empresa -> fornecedor em comum <- negócio parecido -> fornecedor que eu não uso
+RECOMENDAR = """
+MATCH (minha:Empresa {id: $empresaId})-[:COMPRA_DE]->(:Fornecedor)<-[:COMPRA_DE]-(parecida:Empresa)
+WHERE parecida <> minha
+WITH DISTINCT minha, parecida
+MATCH (parecida)-[:COMPRA_DE]->(novo:Fornecedor)
+WHERE NOT (minha)-[:COMPRA_DE]->(novo)
+WITH minha, novo, count(DISTINCT parecida) AS negocios
+WHERE negocios >= $minimo
+MATCH (novo)-[:FORNECE]->(categoria:Categoria)
+OPTIONAL MATCH (minha)-[:COMPRA_DE]->(atual:Fornecedor)-[:FORNECE]->(categoria)
+RETURN novo.nome AS fornecedor,
+       categoria.nome AS categoria,
+       negocios AS negociosParecidos,
+       collect(DISTINCT atual.nome) AS voceHojeCompraDe
+ORDER BY negociosParecidos DESC, fornecedor
+"""
+
+
+def recomendar_fornecedores(driver: Driver, banco: str, empresa_id: str) -> list[dict] | None:
+    """Fornecedores usados por negócios parecidos. Devolve None se a empresa não está no grafo.
+
+    A resposta traz só quantos negócios usam cada fornecedor, nunca quais.
+    """
+    with driver.session(database=banco) as sessao:
+        if sessao.run("MATCH (e:Empresa {id: $id}) RETURN e.id", id=empresa_id).single() is None:
+            return None
+        resultado = sessao.run(RECOMENDAR, empresaId=empresa_id, minimo=MINIMO_DE_NEGOCIOS)
+        return [linha.data() for linha in resultado]
+
+
 def ler_do_mongodb(db: Database) -> tuple[list[dict], list[dict]]:
     """Lê só o necessário: nada de e-mail, senha ou valores vai para o grafo."""
     empresas = [

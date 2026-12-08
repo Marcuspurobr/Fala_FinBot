@@ -15,8 +15,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from pymongo.database import Database
 
-from . import auth, bloom, estatisticas, queries
+from . import auth, bloom, estatisticas, grafo, queries
 from .db import get_db
+from .neo4j_client import get_driver, nome_do_banco
 from .redis_client import get_redis
 
 
@@ -128,6 +129,22 @@ def logout(r: Redis, token: Token):
     """Apaga a sessão do Redis."""
     auth.apagar_sessao(r, token)
     return {"status": "sessão encerrada"}
+
+
+# ---------- Recomendação de fornecedores (grafo no Neo4j) ----------
+@app.get("/api/recomendacoes", summary="Fornecedores usados por negócios parecidos")
+def recomendacoes(r: Redis, token: Token):
+    """Indica fornecedores para a empresa do usuário logado.
+
+    A empresa vem da sessão no Redis, então ninguém consegue pedir indicação em nome de outra.
+    """
+    sessao = auth.ler_sessao(r, token)
+    if sessao is None:
+        raise HTTPException(status_code=401, detail="sessão inválida ou expirada")
+    indicacoes = grafo.recomendar_fornecedores(get_driver(), nome_do_banco(), sessao["empresaId"])
+    if indicacoes is None:
+        raise HTTPException(status_code=403, detail="ative a participação nas recomendações para receber indicações")
+    return indicacoes
 
 
 # ---------- Estatísticas de uso (HyperLogLog) ----------
