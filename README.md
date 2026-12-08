@@ -218,7 +218,7 @@ O arquivo `.env` não vai para o repositório (está no `.gitignore`), então as
 
 Depois do `setup_db`, os dados aparecem no Atlas em **Database, Browse Collections, finbot**.
 
-Todos os dados de exemplo (empresas, e-mails, identificadores de chat, valores) são fictícios. Os dois usuários de exemplo têm a senha de demonstração `senha123`, que serve só para testar o login. No banco fica apenas o hash bcrypt dela.
+Todos os dados de exemplo (empresas, e-mails, identificadores de chat, valores) são fictícios. Há um usuário de exemplo para cada empresa, todos com a senha de demonstração `senha123`, que serve só para testar o login. No banco fica apenas o hash bcrypt dela.
 
 
 ## 6. Consultas (views)
@@ -373,11 +373,11 @@ MATCH (a)-[r]->(b) RETURN a, r, b
 
 ### O grafo com os dados de exemplo
 
-São 16 vértices e 19 relacionamentos. A Gás Central liga a Padaria Pão Quente a outras três padarias, e é por esse caminho que se chega a fornecedores que ela ainda não usa, como o Moinho Triângulo e a Pack Mais. A Boutique Estação fica em um grupo separado, porque não compartilha fornecedor com ninguém.
+São 19 vértices e 22 relacionamentos. A Gás Central liga a Padaria Pão Quente a outras três padarias, e é por esse caminho que se chega a fornecedores que ela ainda não usa, como o Moinho Triângulo e a Pack Mais. A Boutique Estação fica em um grupo separado, porque não compartilha fornecedor com ninguém.
 
 ![Grafo de fornecedores no Neo4j](prints/Neo4j/grafo.png)
 
-A mesma consulta em formato de tabela, com os 19 relacionamentos:
+A mesma consulta em formato de tabela. A imagem mostra as primeiras linhas, e o rodapé indica os 22 registros:
 
 ![Relacionamentos do grafo em tabela](prints/Neo4j/table.png)
 
@@ -406,7 +406,7 @@ RETURN novo.nome AS fornecedor, categoria.nome AS categoria, negocios AS negocio
 ORDER BY negociosParecidos DESC, fornecedor
 ```
 
-A rota exige login. A empresa vem da sessão guardada no Redis, então ninguém pede indicação em nome de outra, e a resposta nunca diz quais negócios usam o fornecedor. Empresa que não participa recebe erro 403.
+A rota exige login. A empresa vem da sessão guardada no Redis, então ninguém pede indicação em nome de outra, e a resposta nunca diz quais negócios usam o fornecedor. Empresa que não participa recebe erro 403, o que dá para testar com `fernanda@lanchonetecentral.example`.
 
 Para testar no `/docs`, faça login com `maria@paoquente.example`, use o botão **Authorize** com o token e execute a rota. A resposta indica o Moinho Triângulo (Farinha) e a Pack Mais (Embalagens), cada um usado por 3 negócios. Com `carlos@estacao.example` a lista vem vazia, porque nenhum outro negócio compartilha fornecedor com a Boutique.
 

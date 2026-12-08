@@ -201,6 +201,25 @@ def build_seed_data() -> dict[str, list[dict]]:
         },
     ]
 
+    # Um dono para cada um dos outros negócios, na mesma ordem em que eles aparecem em "empresas"
+    outros_donos = [
+        ("Ana Ribeiro", "ana@padariadaesquina.example"),
+        ("Beatriz Nunes", "beatriz@docelar.example"),
+        ("Diego Alves", "diego@trigobom.example"),
+        ("Fernanda Costa", "fernanda@lanchonetecentral.example"),  # empresa que não participa do grafo
+    ]
+    usuarios += [
+        {
+            "_id": ObjectId(),
+            "empresaId": empresa["_id"],
+            "nome": nome,
+            "email": email,
+            "senhaHash": senha_hash,
+            "criadoEm": at("2026-08-05T10:05:00Z"),
+        }
+        for empresa, (nome, email) in zip(empresas[2:], outros_donos, strict=True)
+    ]
+
     # ---------- Lançamentos ----------
     # Lançamentos feitos pelo site
     lancamentos = [_lancamento_do_site(padaria, l) for l in PADARIA]
