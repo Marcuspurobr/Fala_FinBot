@@ -48,9 +48,10 @@ MINIMO_DE_NEGOCIOS = 3
 
 # Recomendação (filtragem colaborativa) percorrendo o grafo:
 #   minha empresa -> fornecedor em comum <- negócio parecido -> fornecedor que eu não uso
+# Parecido = mesmo segmento e pelo menos um fornecedor em comum
 RECOMENDAR = """
 MATCH (minha:Empresa {id: $empresaId})-[:COMPRA_DE]->(:Fornecedor)<-[:COMPRA_DE]-(parecida:Empresa)
-WHERE parecida <> minha
+WHERE parecida <> minha AND parecida.segmento = minha.segmento
 WITH DISTINCT minha, parecida
 MATCH (parecida)-[:COMPRA_DE]->(novo:Fornecedor)
 WHERE NOT (minha)-[:COMPRA_DE]->(novo)

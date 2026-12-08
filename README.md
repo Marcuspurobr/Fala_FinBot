@@ -389,11 +389,11 @@ A rota `GET /api/recomendacoes` usa o grafo para responder: **que fornecedores n
 minha empresa -> fornecedor em comum <- negócio parecido -> fornecedor que eu não uso
 ```
 
-A consulta (em `backend/app/grafo.py`) parte da empresa, acha os negócios que compram de pelo menos um fornecedor igual, olha de quem mais eles compram, descarta o que a empresa já usa e conta quantos negócios parecidos usam cada um. Ela só indica um fornecedor usado por 3 ou mais, e devolve também de quem a empresa compra hoje naquela categoria.
+Um negócio é considerado parecido quando é do mesmo segmento e compra de pelo menos um fornecedor igual. A consulta (em `backend/app/grafo.py`) parte da empresa, acha esses negócios, olha de quem mais eles compram, descarta o que a empresa já usa e conta quantos negócios parecidos usam cada um. Ela só indica um fornecedor usado por 3 ou mais, e devolve também de quem a empresa compra hoje naquela categoria.
 
 ```cypher
 MATCH (minha:Empresa {id: $empresaId})-[:COMPRA_DE]->(:Fornecedor)<-[:COMPRA_DE]-(parecida:Empresa)
-WHERE parecida <> minha
+WHERE parecida <> minha AND parecida.segmento = minha.segmento
 WITH DISTINCT minha, parecida
 MATCH (parecida)-[:COMPRA_DE]->(novo:Fornecedor)
 WHERE NOT (minha)-[:COMPRA_DE]->(novo)
